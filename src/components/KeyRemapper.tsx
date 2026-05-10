@@ -3,6 +3,7 @@ import { useToast } from '../hooks/useToast';
 import { type FirmwareCode } from '../types/keycode';
 import { getLocaleLabel, getLocalizedKeyName } from '../utils/localeLabels';
 import { KeyboardCanvas } from './KeyboardCanvas';
+import { KeyComboCapture } from './KeyComboCapture';
 import { Spinner } from './Spinner';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -413,7 +414,7 @@ export function KeyRemapper({ device, imageManifest }: KeyRemapperProps) {
                         <>
                           <span className="text-xs text-muted-foreground">→</span>
                           <Badge variant="secondary" className="font-mono text-xs shrink-0">
-                            fw=0x{(selectedTargetKey ?? currentMapping)!.toString(16).toUpperCase().padStart(4, '0')}
+                            fw=0x{(selectedTargetKey ?? currentMapping)!.toString(16).toUpperCase().padStart(6, '0')}
                           </Badge>
                         </>
                       )}
@@ -455,9 +456,18 @@ export function KeyRemapper({ device, imageManifest }: KeyRemapperProps) {
           </div>
 
           <div className="space-y-4">
+            {/* Combo capture (multi-key remap, e.g. Ctrl+Shift+Alt+P) */}
+            <div>
+              <h4 className="text-sm font-semibold mb-3 text-card-foreground">Capture a Key Combo</h4>
+              <KeyComboCapture
+                initialValue={selectedTargetKey ?? undefined}
+                onChange={setSelectedTargetKey}
+              />
+            </div>
+
             {/* Main Keyboard Layout - Only this scrolls horizontally */}
             <div>
-              <h4 className="text-sm font-semibold mb-3 text-card-foreground">Standard Layout</h4>
+              <h4 className="text-sm font-semibold mb-3 text-card-foreground">Or pick a single key</h4>
               <div className="overflow-x-auto">
                 <div className="space-y-1 w-fit">
                   {getKeyboardLayout(!!locale).map((row, idx) => renderKeyboardRow(row, idx))}

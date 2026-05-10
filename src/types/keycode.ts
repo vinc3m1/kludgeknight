@@ -11,8 +11,32 @@ export type VKCode = number;
 /**
  * Royal Kludge firmware keycode (sent to keyboard hardware)
  * Based on Rangoli's keycode.h - NOT standard USB HID codes
+ *
+ * Layout (24 bits of meaning, stored in a JS number):
+ *   bits 23..16 = modifier flags bitmask (see MOD_* constants)
+ *   bits 15..8  = USB HID keycode for the base key
+ *   bits  7..0  = unused for normal keys (used for consumer codes in media entries)
+ *
+ * Example: Ctrl+Shift+Alt+P
+ *   modifiers = LCtrl | LShift | LAlt = 0x07
+ *   base      = HID 0x13 (P) << 8     = 0x1300
+ *   combined  = 0x07 << 16 | 0x1300   = 0x071300
  */
 export type FirmwareCode = number;
+
+// Modifier bit flags (occupy bits 23..16 of a FirmwareCode)
+export const MOD_LCTRL  = 0x010000;
+export const MOD_LSHIFT = 0x020000;
+export const MOD_LALT   = 0x040000;
+export const MOD_LWIN   = 0x080000;
+export const MOD_RCTRL  = 0x100000;
+export const MOD_RSHIFT = 0x200000;
+export const MOD_RALT   = 0x400000;
+export const MOD_RWIN   = 0x800000;
+
+// Bitmasks for extracting fields from a FirmwareCode
+export const MOD_MASK = 0xff0000;
+export const HID_MASK = 0x00ff00;
 
 /**
  * Key categories in display order
@@ -266,6 +290,106 @@ export function getKeyInfo(vk: VKCode): KeyInfo | undefined {
  */
 export function getKeysByCategory(category: KeyCategory): KeyInfo[] {
   return Object.values(KEY_MAP).filter(key => key.category === category);
+}
+
+/**
+ * Compose modifier flags + a base FirmwareCode into a combo FirmwareCode.
+ * baseFw should already be in the (HID << 8) form (e.g. KEY_MAP[0x50].fw for P).
+ * If the base already has modifier bits set they are OR'd, not overwritten.
+ */
+export function combineModifiersAndKey(modifierFlags: number, baseFw: FirmwareCode): FirmwareCode {
+  return (modifierFlags & MOD_MASK) | baseFw;
+}
+
+export interface FirmwareCodeParts {
+  modifiers: number;          // raw modifier bitmask, in MOD_* space (bits 23..16)
+  hidCode: number;            // USB HID keycode of the base key (0 if none)
+  baseFw: FirmwareCode;       // hidCode << 8, suitable for KEY_MAP reverse lookup
+  hasModifiers: boolean;
+}
+
+/** Decompose a FirmwareCode into its modifier mask and base key parts. */
+export function firmwareCodeToParts(fw: FirmwareCode): FirmwareCodeParts {
+  const modifiers = fw & MOD_MASK;
+  const baseFw = fw & HID_MASK;
+  const hidCode = baseFw >> 8;
+  return {
+    modifiers,
+    hidCode,
+    baseFw,
+    hasModifiers: modifiers !== 0,
+  };
+}
+
+const MODIFIER_LABELS: Array<[number, string]> = [
+  [MOD_LCTRL,  'Ctrl'],
+  [MOD_RCTRL,  'RCtrl'],
+  [MOD_LSHIFT, 'Shift'],
+  [MOD_RSHIFT, 'RShift'],
+  [MOD_LALT,   'Alt'],
+  [MOD_RALT,   'RAlt'],
+  [MOD_LWIN,   'Win'],
+  [MOD_RWIN,   'RWin'],
+];
+
+function findKeyInfoByFw(fw: FirmwareCode): KeyInfo | undefined {
+  for (const k of Object.values(KEY_MAP)) {
+    if (k.fw === fw) return k;
+  }
+  return undefined;
+}
+
+/**
+ * Build a human-readable label for any FirmwareCode, including combos.
+ * - Exact matches in KEY_MAP win first (preserves "Fn", "Ctrl+A" macro labels, etc.)
+ * - Otherwise decomposes into "Mod+Mod+Base" form
+ */
+export function firmwareCodeToLabel(fw: FirmwareCode): string {
+  const exact = findKeyInfoByFw(fw);
+  if (exact) return exact.label;
+
+  const { modifiers, baseFw, hasModifiers } = firmwareCodeToParts(fw);
+  const parts: string[] = [];
+  for (const [bit, label] of MODIFIER_LABELS) {
+    if (modifiers & bit) parts.push(label);
+  }
+
+  if (baseFw !== 0) {
+    const baseInfo = findKeyInfoByFw(baseFw);
+    parts.push(baseInfo ? baseInfo.label : `0x${baseFw.toString(16)}`);
+  }
+
+  if (parts.length === 0) {
+    return `0x${fw.toString(16)}`;
+  }
+  if (!hasModifiers && parts.length === 1) {
+    return parts[0];
+  }
+  return parts.join('+');
+}
+
+/** True if the FirmwareCode carries any modifier flag bits. */
+export function firmwareCodeHasModifiers(fw: FirmwareCode): boolean {
+  return (fw & MOD_MASK) !== 0;
+}
+
+/**
+ * Label of just the base key portion (no modifiers), useful for compact UI
+ * where modifiers are shown separately as a badge.
+ * For pure-modifier codes (e.g. Left Shift = 0x020000) returns the modifier label
+ * itself, since there is no base.
+ */
+export function firmwareCodeBaseLabel(fw: FirmwareCode): string {
+  const exact = findKeyInfoByFw(fw);
+  if (exact && !firmwareCodeHasModifiers(fw)) return exact.label;
+
+  const { baseFw } = firmwareCodeToParts(fw);
+  if (baseFw === 0) {
+    // No base key — fall back to full label (covers pure-modifier remaps).
+    return firmwareCodeToLabel(fw);
+  }
+  const baseInfo = findKeyInfoByFw(baseFw);
+  return baseInfo ? baseInfo.label : `0x${baseFw.toString(16)}`;
 }
 
 /**

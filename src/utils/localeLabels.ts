@@ -3,7 +3,13 @@
  * Only keys that differ from US layout need entries.
  */
 
-import { KEY_MAP, type FirmwareCode, type VKCode } from '../types/keycode';
+import {
+  KEY_MAP,
+  firmwareCodeHasModifiers,
+  firmwareCodeToLabel,
+  type FirmwareCode,
+  type VKCode,
+} from '../types/keycode';
 
 /**
  * Supported keyboard locales (extracted from device name in Cfg.ini)
@@ -98,11 +104,17 @@ export function getLocaleLabel(vk: VKCode, locale: string | undefined): string |
  */
 export function getLocalizedKeyName(fwCode: FirmwareCode, locale?: string): string {
   const keyInfo = Object.values(KEY_MAP).find(k => k.fw === fwCode);
-  if (!keyInfo) {
-    return `0x${fwCode.toString(16)}`;
+  if (keyInfo) {
+    return getLocaleLabel(keyInfo.vk, locale) || keyInfo.label;
   }
 
-  return getLocaleLabel(keyInfo.vk, locale) || keyInfo.label;
+  // No exact match — likely a modifier+key combo (e.g. Ctrl+Shift+Alt+P).
+  // Decompose into a readable label rather than dumping hex.
+  if (firmwareCodeHasModifiers(fwCode)) {
+    return firmwareCodeToLabel(fwCode);
+  }
+
+  return `0x${fwCode.toString(16)}`;
 }
 
 /**
