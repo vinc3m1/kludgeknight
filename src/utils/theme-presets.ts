@@ -1,5 +1,14 @@
 import { ThemePreset } from "../types/theme";
 
+export const DEFAULT_THEME_PRESET_KEY = "claymorphism";
+
+export function resolveThemePresetKey(storedKey: string | null): string {
+  if (storedKey !== null && Object.hasOwn(defaultPresets, storedKey)) {
+    return storedKey;
+  }
+  return DEFAULT_THEME_PRESET_KEY;
+}
+
 export const defaultPresets: Record<string, ThemePreset> = {
   "modern-minimal": {
     label: "Modern Minimal",

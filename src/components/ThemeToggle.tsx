@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
-import { defaultPresets } from '@/utils/theme-presets';
+import { defaultPresets, resolveThemePresetKey } from '@/utils/theme-presets';
 import { applyThemeStylesForToggle } from '@/utils/themeUtils';
 
 // Zod schema for theme validation
@@ -42,13 +42,8 @@ function applyTheme(theme: Theme) {
     document.documentElement.classList.remove('dark');
   }
 
-  // Apply theme preset colors if selected
-  const presetKey = localStorage.getItem('themePreset');
-  if (presetKey && defaultPresets[presetKey]) {
-    const preset = defaultPresets[presetKey];
-    const styles = preset.styles[effective];
-    applyThemeStylesForToggle(styles);
-  }
+  const presetKey = resolveThemePresetKey(localStorage.getItem('themePreset'));
+  applyThemeStylesForToggle(defaultPresets[presetKey].styles[effective]);
 
   // Remove transitioning class after animation completes
   setTimeout(() => {
