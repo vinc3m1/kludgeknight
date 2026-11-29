@@ -48,6 +48,8 @@ export function ThemeSelector() {
       // Default to claymorphism for first-time visitors
       setThemePreset('claymorphism');
       applyCurrentTheme('claymorphism');
+      // The light/dark toggle needs the preset name to switch its colors
+      localStorage.setItem('themePreset', 'claymorphism');
       localStorage.setItem('themeStyles', JSON.stringify(defaultPresets['claymorphism'].styles));
     }
   }, []);
