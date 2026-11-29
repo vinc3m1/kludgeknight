@@ -8,6 +8,7 @@ import { LightingNotSupportedError, RGBNotSupportedError } from '../errors/Kludg
 import { ERROR_MESSAGES } from '../constants/errorMessages';
 import { ColorWheel } from './ColorWheel';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 
 const SPEED_LABELS = ['Very Slow', 'Slow', 'Normal', 'Fast', 'Very Fast'];
 const SLEEP_LABELS = ['5 min', '10 min', '20 min', '30 min', 'Off'];
@@ -20,7 +21,8 @@ interface LightingControlsProps {
 export function LightingControls({ device, initialSettings }: LightingControlsProps) {
   const toast = useToast();
   const [settings, setSettings] = useState<StandardLightingSettings | null>(initialSettings);
-  const updateTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [applied, setApplied] = useState<StandardLightingSettings | null>(initialSettings);
+  const [isApplying, setIsApplying] = useState(false);
   const selectedModeRef = useRef<HTMLButtonElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [showTopShadow, setShowTopShadow] = useState(false);
@@ -58,42 +60,33 @@ export function LightingControls({ device, initialSettings }: LightingControlsPr
     setShowBottomShadow(isScrollable && scrollTop + clientHeight < scrollHeight - 1);
   };
 
-  // Apply settings changes to device with debouncing
-  useEffect(() => {
-    if (!settings) {
-      return;
-    }
+  // Nothing is sent until the user asks for it: the app can't read the
+  // keyboard's lighting, so sending on open would silently overwrite it.
+  const handleApply = async () => {
+    if (!settings) return;
 
-    // Debounce updates to avoid spamming device during slider drags
-    if (updateTimeoutRef.current) {
-      clearTimeout(updateTimeoutRef.current);
-    }
+    const sent = settings;
+    setIsApplying(true);
+    try {
+      await device.setLighting(sent);
+      setApplied(sent);
+    } catch (error) {
+      console.error('Failed to update lighting:', error);
 
-    updateTimeoutRef.current = setTimeout(async () => {
-      try {
-        await device.setLighting(settings);
-      } catch (error) {
-        console.error('Failed to update lighting:', error);
-
-        // Provide specific error message based on error type
-        let errorMessage: string = ERROR_MESSAGES.LIGHTING_UPDATE_FAILED;
-        if (error instanceof LightingNotSupportedError) {
-          errorMessage = ERROR_MESSAGES.LIGHTING_NOT_SUPPORTED;
-        } else if (error instanceof RGBNotSupportedError) {
-          errorMessage = ERROR_MESSAGES.RGB_NOT_SUPPORTED;
-        }
-
-        toast.showError(errorMessage);
-        // UI stays at user's setting - don't revert
+      // Provide specific error message based on error type
+      let errorMessage: string = ERROR_MESSAGES.LIGHTING_UPDATE_FAILED;
+      if (error instanceof LightingNotSupportedError) {
+        errorMessage = ERROR_MESSAGES.LIGHTING_NOT_SUPPORTED;
+      } else if (error instanceof RGBNotSupportedError) {
+        errorMessage = ERROR_MESSAGES.RGB_NOT_SUPPORTED;
       }
-    }, 150); // 150ms debounce
 
-    return () => {
-      if (updateTimeoutRef.current) {
-        clearTimeout(updateTimeoutRef.current);
-      }
-    };
-  }, [settings, device, toast]);
+      toast.showError(errorMessage);
+      // UI stays at user's setting so it can be retried
+    } finally {
+      setIsApplying(false);
+    }
+  };
 
   if (!device || !device.config.lightEnabled || !settings) {
     return null;
@@ -133,9 +126,31 @@ export function LightingControls({ device, initialSettings }: LightingControlsPr
   const flags = currentMode?.flags;
   const isOffMode = currentMode?.name.toLowerCase().includes('off') || false;
 
+  // Both objects keep the same property order, so their JSON can be compared.
+  const hasChanges = JSON.stringify(settings) !== JSON.stringify(applied);
+
   const colorHex = `#${color.r.toString(16).padStart(2, '0')}${color.g.toString(16).padStart(2, '0')}${color.b.toString(16).padStart(2, '0')}`;
 
   return (
+    <div className="space-y-6">
+      <div className="flex flex-col items-center gap-3 text-center">
+        <p className="text-sm text-muted-foreground max-w-xl">
+          Nothing is sent until you click Apply to keyboard. The app can&apos;t read the keyboard&apos;s
+          current lighting, so the values below are the last ones applied from this browser, or the defaults.
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <Button onClick={handleApply} disabled={isApplying}>
+            {isApplying ? 'Applying…' : 'Apply to keyboard'}
+          </Button>
+          <Button onClick={() => setSettings(applied)} disabled={!hasChanges || isApplying} variant="outline">
+            Discard changes
+          </Button>
+        </div>
+        <p className="text-sm text-muted-foreground min-h-5" aria-live="polite">
+          {hasChanges ? 'You have changes that have not been applied.' : ''}
+        </p>
+      </div>
+
     <div className="flex justify-center">
       <div className="flex flex-wrap gap-8 justify-center">
         {/* Left column - Mode selector */}
@@ -320,6 +335,7 @@ export function LightingControls({ device, initialSettings }: LightingControlsPr
         )}
         </div>
       </div>
+    </div>
     </div>
   );
 }
