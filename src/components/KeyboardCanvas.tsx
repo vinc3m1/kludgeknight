@@ -3,6 +3,7 @@ import type { KeyboardDevice } from '../models/KeyboardDevice';
 import type { Key } from '../types/keyboard';
 import type { ImageManifest } from '../utils/buildImageManifest';
 import { getKeyBackgrounds } from '../utils/luminance';
+import { firmwareCodeHasModifiers, firmwareCodeToLabel } from '../types/keycode';
 
 interface KeyboardCanvasProps {
   device: KeyboardDevice;
@@ -50,24 +51,53 @@ export function KeyboardCanvas({ device, onKeyClick, selectedKeyIndex, imageMani
   };
 
   const renderKey = (key: Key, index: number) => {
-    const hasMapping = device.hasMapping(key.bIndex);
+    const mapping = device.getMapping(key.bIndex);
+    const hasMapping = mapping !== undefined;
+    const isCombo = hasMapping && firmwareCodeHasModifiers(mapping);
     const isSelected = selectedKeyIndex === key.bIndex;
 
     const [left, top, right, bottom] = key.rect;
 
-    // Use data attributes to style via CSS
-    const keyClass = isSelected ? 'key-selected' : hasMapping ? 'key-remapped' : 'key-default';
+    const keyClass = isSelected
+      ? 'key-selected'
+      : isCombo
+      ? 'key-remapped-combo'
+      : hasMapping
+      ? 'key-remapped'
+      : 'key-default';
+
+    const tooltip = hasMapping ? firmwareCodeToLabel(mapping) : undefined;
+    const width = right - left;
+    const height = bottom - top;
+    const markerSize = Math.min(width, height) * 0.35;
 
     return (
-      <rect
+      <g
         key={index}
-        x={left}
-        y={top}
-        width={right - left}
-        height={bottom - top}
-        className={`${keyClass} cursor-pointer transition-colors hover:opacity-80`}
+        className="cursor-pointer transition-opacity hover:opacity-80"
         onClick={() => onKeyClick?.(key.bIndex)}
-      />
+      >
+        <rect
+          x={left}
+          y={top}
+          width={width}
+          height={height}
+          className={keyClass}
+        >
+          {tooltip && <title>{tooltip}</title>}
+        </rect>
+        {isCombo && (
+          <text
+            x={right - markerSize * 0.3}
+            y={top + markerSize * 0.9}
+            textAnchor="end"
+            className="key-combo-marker"
+            style={{ fontSize: markerSize, fontWeight: 700, pointerEvents: 'none' }}
+          >
+            +
+          </text>
+        )}
+      </g>
     );
   };
 
@@ -85,16 +115,22 @@ export function KeyboardCanvas({ device, onKeyClick, selectedKeyIndex, imageMani
           --key-default-stroke: #9ca3af;
           --key-remapped-fill: rgba(187, 247, 208, 0.5);
           --key-remapped-stroke: #4ade80;
+          --key-remapped-combo-fill: rgba(253, 224, 71, 0.55);
+          --key-remapped-combo-stroke: #ca8a04;
           --key-selected-fill: rgba(59, 130, 246, 0.5);
           --key-selected-stroke: #2563eb;
+          --key-combo-marker-color: #92400e;
         }
         .dark .keyboard-canvas {
           --key-default-fill: rgba(243, 244, 246, 0.3);
           --key-default-stroke: #9ca3af;
           --key-remapped-fill: rgba(74, 222, 128, 0.4);
           --key-remapped-stroke: #4ade80;
+          --key-remapped-combo-fill: rgba(250, 204, 21, 0.45);
+          --key-remapped-combo-stroke: #facc15;
           --key-selected-fill: rgba(59, 130, 246, 0.5);
           --key-selected-stroke: #2563eb;
+          --key-combo-marker-color: #fde68a;
         }
         .key-default {
           fill: var(--key-default-fill);
@@ -106,10 +142,18 @@ export function KeyboardCanvas({ device, onKeyClick, selectedKeyIndex, imageMani
           stroke: var(--key-remapped-stroke);
           stroke-width: 1;
         }
+        .key-remapped-combo {
+          fill: var(--key-remapped-combo-fill);
+          stroke: var(--key-remapped-combo-stroke);
+          stroke-width: 1.5;
+        }
         .key-selected {
           fill: var(--key-selected-fill);
           stroke: var(--key-selected-stroke);
           stroke-width: 1;
+        }
+        .key-combo-marker {
+          fill: var(--key-combo-marker-color);
         }
         .legend-default {
           background-color: var(--key-default-fill);
@@ -118,6 +162,10 @@ export function KeyboardCanvas({ device, onKeyClick, selectedKeyIndex, imageMani
         .legend-remapped {
           background-color: var(--key-remapped-fill);
           border-color: var(--key-remapped-stroke);
+        }
+        .legend-remapped-combo {
+          background-color: var(--key-remapped-combo-fill);
+          border-color: var(--key-remapped-combo-stroke);
         }
         .legend-selected {
           background-color: var(--key-selected-fill);
@@ -151,6 +199,10 @@ export function KeyboardCanvas({ device, onKeyClick, selectedKeyIndex, imageMani
         <div className="flex items-center gap-2">
           <div className="w-4 h-4 border legend-remapped"></div>
           <span>Remapped</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="w-4 h-4 border legend-remapped-combo"></div>
+          <span>Combo (+)</span>
         </div>
         <div className="flex items-center gap-2">
           <div className="w-4 h-4 border legend-selected"></div>
