@@ -24,6 +24,12 @@ jobs:
       - name: Validate (lint + typecheck + test + build)
         run: bun run validate
 
+      - name: Install Chromium for smoke tests
+        run: bunx playwright install --with-deps --only-shell chromium
+
+      - name: Run browser smoke tests
+        run: bun run test:smoke
+
       - name: Check build output
         run: |
           if [ ! -d "dist" ]; then

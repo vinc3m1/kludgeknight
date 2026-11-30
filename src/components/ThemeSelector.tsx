@@ -7,7 +7,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { defaultPresets } from '@/utils/theme-presets';
+import {
+  DEFAULT_THEME_PRESET_KEY,
+  defaultPresets,
+  resolveThemePresetKey,
+} from '@/utils/theme-presets';
 import { applyThemeStyles } from '@/utils/themeUtils';
 
 // Zod schema for theme mode validation
@@ -33,25 +37,16 @@ function getEffectiveMode(mode: ThemeMode): 'light' | 'dark' {
 }
 
 export function ThemeSelector() {
-  const [themePreset, setThemePreset] = useState<string>('claymorphism');
+  const [themePreset, setThemePreset] = useState(DEFAULT_THEME_PRESET_KEY);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
-    const stored = localStorage.getItem('themePreset');
-    if (stored && defaultPresets[stored]) {
-      setThemePreset(stored);
-      applyCurrentTheme(stored);
-      // Ensure styles are stored for next load
-      localStorage.setItem('themeStyles', JSON.stringify(defaultPresets[stored].styles));
-    } else {
-      // Default to claymorphism for first-time visitors
-      setThemePreset('claymorphism');
-      applyCurrentTheme('claymorphism');
-      // The light/dark toggle needs the preset name to switch its colors
-      localStorage.setItem('themePreset', 'claymorphism');
-      localStorage.setItem('themeStyles', JSON.stringify(defaultPresets['claymorphism'].styles));
-    }
+    const presetKey = resolveThemePresetKey(localStorage.getItem('themePreset'));
+    setThemePreset(presetKey);
+    applyCurrentTheme(presetKey);
+    // Cache both palettes for the next page load.
+    localStorage.setItem('themeStyles', JSON.stringify(defaultPresets[presetKey].styles));
   }, []);
 
   const applyCurrentTheme = (presetKey: string) => {
