@@ -55,7 +55,7 @@ This means:
 2. **Click "Connect Keyboard"** and select your keyboard from the list
 3. **Remap keys**: Click any key on the diagram and select a new function
 4. **Adjust lighting** (if supported): Switch to the "Lighting" tab to control modes, brightness, speed, and colors
-5. **Done!** All changes are saved to your keyboard immediately
+5. **Done!** Key changes are saved to your keyboard immediately. Lighting changes are sent when you click **Apply to keyboard**
 
 ### Resetting Keys
 
