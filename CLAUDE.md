@@ -87,6 +87,12 @@ This project uses **Astro** with React islands for optimal static site generatio
 - Sends all 9 key mapping buffers sequentially on every write operation
 - Reading profiles from keyboard is not implemented (and likely impossible due to firmware)
 
+**VendorProtocolTranslator** (src/models/VendorProtocolTranslator.ts) + **VendorCodec** (src/models/VendorCodec.ts)
+- For newer keyboards without the 0x0a report, such as the RK-S70 (PID 0x0220), listed in `VENDOR_PROTOCOL_PIDS`
+- Uses 519-byte feature reports (ID 0x09) on the vendor collection (usage page 0xff00)
+- These keyboards can be read: each write reads the current key table or config first and reads it back afterwards
+- Protocol details in docs/vendor-protocol.md
+
 **DeviceContext** (src/context/DeviceContext.tsx)
 - React context providing device state to components
 - Uses forceUpdate mechanism to trigger re-renders when mappings change
@@ -158,7 +164,7 @@ The homepage is pre-rendered at build time for SEO:
 
 ## Important Notes
 
-- **No reading from keyboard**: The app cannot read existing mappings from the keyboard, only write new ones. Always assumes default layout at startup.
+- **No reading from keyboard**: The app cannot read existing mappings from the keyboard, only write new ones. Always assumes default layout at startup. (Vendor protocol keyboards can be read, and are read before each write.)
 - **Derivative work**: BufferCodec.ts contains code ported from Rangoli project - maintain GPL license and attribution.
 - **Tested hardware**: Only tested on RK F68, though configs exist for 250+ RK keyboard models.
 - **Browser compatibility**: Requires WebHID API - Chrome/Edge/Opera only, no Firefox/Safari support.
