@@ -2,6 +2,22 @@ import type { KeyboardConfig } from '../types/keyboard';
 import { HIDKeyboardDevice } from './HIDKeyboardDevice';
 import { parseKBIni } from '../utils/kbIniParser';
 import { WebHIDNotAvailableError, UnsupportedKeyboardError, UserCancelledError, DeviceOpenError } from '../errors/KludgeKnightErrors';
+import { VENDOR_PROTOCOL_PIDS } from './VendorProtocolTranslator';
+import { VendorCodec } from './VendorCodec';
+
+function usesVendorProtocol(device: HIDDevice): boolean {
+  return VENDOR_PROTOCOL_PIDS.has(device.productId.toString(16).padStart(4, '0'));
+}
+
+/**
+ * Whether this HID interface is the configuration interface of a keyboard that
+ * uses the vendor protocol (vendor usage page with feature report 0x09)
+ */
+function isVendorConfigInterface(device: HIDDevice): boolean {
+  return usesVendorProtocol(device) && device.collections.some(
+    col => col.usagePage === 0xff00 && col.featureReports?.some(r => r.reportId === VendorCodec.REPORT_ID)
+  );
+}
 
 /**
  * Singleton manager for HID device lifecycle
@@ -75,19 +91,27 @@ export class HIDDeviceManager {
     try {
       // Request device with RK vendor ID and configuration interface
       // Usage page 0x0001 (Generic Desktop), usage 0x0080 (System Control)
+      // Vendor protocol keyboards use usage page 0xff00, usage 0x01 instead
+      const vendorFilters = [...VENDOR_PROTOCOL_PIDS].map(pid => ({
+        vendorId: 0x258a,
+        productId: parseInt(pid, 16),
+        usagePage: 0xff00,
+        usage: 0x01,
+      }));
       const devices = await navigator.hid.requestDevice({
         filters: [{
           vendorId: 0x258a,
           usagePage: 0x0001,
           usage: 0x0080
-        }],
+        }, ...vendorFilters],
       });
 
       if (devices.length === 0) {
         throw new UserCancelledError();
       }
 
-      const hidDevice = devices[0];
+      // A keyboard can expose several interfaces; pick its configuration interface
+      const hidDevice = devices.find(isVendorConfigInterface) ?? devices[0];
       return await this.openDevice(hidDevice);
     } catch (error) {
       // User cancelled the picker (browser throws DOMException)
@@ -117,9 +141,9 @@ export class HIDDeviceManager {
         // Only process RK keyboards (vendor ID 0x258a) with configuration interface
         // Check for usage page 0x0001 and usage 0x0080 (System Control)
         if (hidDevice.vendorId === 0x258a) {
-          const hasConfigInterface = hidDevice.collections.some(
-            col => col.usagePage === 0x0001 && col.usage === 0x0080
-          );
+          const hasConfigInterface = usesVendorProtocol(hidDevice)
+            ? isVendorConfigInterface(hidDevice)
+            : hidDevice.collections.some(col => col.usagePage === 0x0001 && col.usage === 0x0080);
 
           if (hasConfigInterface) {
             try {

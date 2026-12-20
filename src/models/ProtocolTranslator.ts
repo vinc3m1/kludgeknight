@@ -4,9 +4,18 @@ import { LightingCodec, type StandardLightingSettings, type PerKeyColors } from 
 import type { FirmwareCode } from '../types/keycode';
 
 /**
+ * Sends key mappings and lighting to a keyboard
+ */
+export interface KeyboardTranslator {
+  sendProfile(mappings: Map<number, FirmwareCode>): Promise<void>;
+  sendStandardLighting(settings: StandardLightingSettings): Promise<void>;
+  sendCustomRGB(colors: PerKeyColors): Promise<void>;
+}
+
+/**
  * Translates profile mappings to HID buffers and sends to keyboard
  */
-export class ProtocolTranslator {
+export class ProtocolTranslator implements KeyboardTranslator {
   private device: HIDDevice;
   private config: KeyboardConfig;
 

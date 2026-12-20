@@ -1,5 +1,6 @@
 import type { KeyboardConfig } from '../types/keyboard';
-import { ProtocolTranslator } from './ProtocolTranslator';
+import { ProtocolTranslator, type KeyboardTranslator } from './ProtocolTranslator';
+import { VendorProtocolTranslator, VENDOR_PROTOCOL_PIDS } from './VendorProtocolTranslator';
 import { OperationQueue } from './OperationQueue';
 import type { StandardLightingSettings, PerKeyColors } from './LightingCodec';
 import type { FirmwareCode } from '../types/keycode';
@@ -29,7 +30,7 @@ export class HIDKeyboardDevice implements KeyboardDevice {
   notify?: () => void;
   onDisconnect?: () => void;
 
-  private translator: ProtocolTranslator;
+  private translator: KeyboardTranslator;
   private queue = new OperationQueue();
   private navigatorDisconnectHandler?: (event: HIDConnectionEvent) => void;
   private deviceDisconnectHandler?: () => void;
@@ -40,7 +41,9 @@ export class HIDKeyboardDevice implements KeyboardDevice {
     // Include serial number if available for device-specific profiles
     const serial = hidDevice.serialNumber ? `-${hidDevice.serialNumber}` : '';
     this.id = `${hidDevice.vendorId}-${hidDevice.productId}-${hidDevice.productName}${serial}`;
-    this.translator = new ProtocolTranslator(hidDevice, config);
+    this.translator = VENDOR_PROTOCOL_PIDS.has(config.pid)
+      ? new VendorProtocolTranslator(hidDevice, config)
+      : new ProtocolTranslator(hidDevice, config);
 
     // Load saved profile from localStorage (if any)
     const profile = loadFullProfile(this.id);
